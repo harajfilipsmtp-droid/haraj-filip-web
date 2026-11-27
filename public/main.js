@@ -269,6 +269,63 @@ if (stack) {
   setTimeout(pushNext, 1000);
 }
 
+// ---------- Services: stacked cards; the one in front builds its illustration step by step ----------
+const svcStack = document.querySelector(".svc-stack");
+if (svcStack && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const cards = [...svcStack.querySelectorAll(".svc")];
+  const TICK = 300;   // ms per step
+  const HOLD = 9;     // steps the finished picture stays before it builds again
+  let active = -2;
+  let timer;
+
+  // Only the card in front animates; the ones it covered stay complete, the ones below wait empty.
+  const play = (card) => {
+    clearInterval(timer);
+    if (!card) return;
+    const total = Number(card.dataset.steps);
+    let step = 0;
+    const tick = () => {
+      card.style.setProperty("--step", Math.min(step, total));
+      step = step >= total + HOLD ? 0 : step + 1;
+    };
+    tick();
+    timer = setInterval(tick, TICK);
+  };
+
+  const update = () => {
+    // the card in front is the last one whose top has passed 72 % of the screen
+    const line = window.innerHeight * 0.72;
+    let next = -1;
+    cards.forEach((card, i) => { if (card.getBoundingClientRect().top < line) next = i; });
+    if (next === active) return;
+    active = next;
+    cards.forEach((card, i) => {
+      card.classList.toggle("is-past", i < active);
+      if (i !== active) card.style.removeProperty("--step");
+    });
+    play(cards[active]);
+  };
+
+  svcStack.classList.add("is-live");
+  let queued = false;
+  const onScroll = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { update(); queued = false; });
+  };
+  // Listen to scrolling only while the section is on screen
+  new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) {
+      window.addEventListener("scroll", onScroll, { passive: true });
+      active = -2;
+      update();
+    } else {
+      window.removeEventListener("scroll", onScroll);
+      clearInterval(timer);
+    }
+  }).observe(svcStack);
+}
+
 // ---------- MacBook: lid opens with scroll, then a sample automation runs on screen ----------
 const mbwrap = document.getElementById("mbwrap");
 if (mbwrap) {
@@ -386,6 +443,7 @@ if (mbwrap) {
 document.querySelectorAll("[data-slider]").forEach((slider) => {
   const item = slider.closest(".gallery__item");
   const slides = [...slider.querySelectorAll(".slider__slide")];
+  if (slides.length < 2) return; // a single screenshot has no arrows or dots to wire up
   const dotsEl = item.querySelector(".slider__dots");
   const [prev, next] = item.querySelectorAll(".slider__btn");
   const dots = slides.map((_, i) => {
